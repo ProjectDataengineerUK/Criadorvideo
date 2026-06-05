@@ -1,0 +1,16 @@
+{
+  "name": "@bfs/media",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./captions": "./src/captions.ts",
+    "./imagen": "./src/imagen.ts",
+    "./tts": "./src/tts.ts"
+  },
+  "dependencies": {
+    "@bfs/core": "*",
+    "@bfs/prompts": "*",
+    "@google/genai": "*"
+  }
+}

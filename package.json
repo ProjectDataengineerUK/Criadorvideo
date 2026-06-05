@@ -1,0 +1,26 @@
+{
+  "name": "biblefinance-studio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "BibleFinance Studio AI — pipeline de produção automática de vídeo (título → MP4)",
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "node --import tsx --test packages/**/test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=22.6"
+  },
+  "devDependencies": {
+    "tsx": "^4.22.4",
+    "typescript": "^6.0.3"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.45.2"
+  }
+}

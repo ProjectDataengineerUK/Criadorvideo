@@ -1,0 +1,25 @@
+{
+  "name": "@bfs/render",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/job.ts",
+  "scripts": {
+    "start": "node --import tsx src/job.ts"
+  },
+  "dependencies": {
+    "@bfs/core": "*",
+    "@bfs/db": "*",
+    "@bfs/storage": "*",
+    "@remotion/bundler": "^4.0.290",
+    "@remotion/renderer": "^4.0.290",
+    "remotion": "^4.0.290",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "uuid": "^11.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.6",
+    "@types/react-dom": "^19.1.5"
+  }
+}

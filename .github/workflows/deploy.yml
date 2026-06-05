@@ -1,0 +1,141 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+env:
+  PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+  REGION: us-central1
+  REGISTRY: ${{ secrets.GCP_REGION && format('{0}-docker.pkg.dev', secrets.GCP_REGION) || 'us-central1-docker.pkg.dev' }}/${{ secrets.GCP_PROJECT_ID }}/bfs
+
+permissions:
+  contents: read
+  id-token: write   # necessário para Workload Identity Federation
+
+jobs:
+  # ── 1. Testes ─────────────────────────────────────────────────────────────
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+
+  # ── 2. Build + Push imagens ────────────────────────────────────────────────
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      worker_image: ${{ steps.meta-worker.outputs.image }}
+      render_image: ${{ steps.meta-render.outputs.image }}
+      web_image:    ${{ steps.meta-web.outputs.image }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Auth GCP (Workload Identity)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Configure Docker para Artifact Registry
+        run: gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
+
+      - name: Set short SHA
+        id: sha
+        run: echo "short=${GITHUB_SHA::8}" >> $GITHUB_OUTPUT
+
+      # Worker
+      - name: Build worker
+        id: meta-worker
+        env:
+          IMAGE: ${{ env.REGISTRY }}/worker:${{ steps.sha.outputs.short }}
+        run: |
+          docker build \
+            -f services/worker/Dockerfile \
+            -t "$IMAGE" \
+            -t "${{ env.REGISTRY }}/worker:latest" \
+            .
+          docker push "$IMAGE"
+          docker push "${{ env.REGISTRY }}/worker:latest"
+          echo "image=$IMAGE" >> $GITHUB_OUTPUT
+
+      # Render
+      - name: Build render
+        id: meta-render
+        env:
+          IMAGE: ${{ env.REGISTRY }}/render:${{ steps.sha.outputs.short }}
+        run: |
+          docker build \
+            -f services/render/Dockerfile \
+            -t "$IMAGE" \
+            -t "${{ env.REGISTRY }}/render:latest" \
+            .
+          docker push "$IMAGE"
+          docker push "${{ env.REGISTRY }}/render:latest"
+          echo "image=$IMAGE" >> $GITHUB_OUTPUT
+
+      # Web
+      - name: Build web
+        id: meta-web
+        env:
+          IMAGE: ${{ env.REGISTRY }}/web:${{ steps.sha.outputs.short }}
+        run: |
+          docker build \
+            -f apps/web/Dockerfile \
+            -t "$IMAGE" \
+            -t "${{ env.REGISTRY }}/web:latest" \
+            .
+          docker push "$IMAGE"
+          docker push "${{ env.REGISTRY }}/web:latest"
+          echo "image=$IMAGE" >> $GITHUB_OUTPUT
+
+  # ── 3. Deploy para Cloud Run ───────────────────────────────────────────────
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Auth GCP
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Deploy worker (Cloud Run Service)
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: bfs-worker
+          image: ${{ needs.build.outputs.worker_image }}
+          region: ${{ env.REGION }}
+
+      - name: Deploy web (Cloud Run Service)
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: bfs-web
+          image: ${{ needs.build.outputs.web_image }}
+          region: ${{ env.REGION }}
+
+      - name: Update render Cloud Run Job
+        run: |
+          gcloud run jobs update bfs-render \
+            --image "${{ needs.build.outputs.render_image }}" \
+            --region "${{ env.REGION }}" \
+            --project "${{ env.PROJECT_ID }}"
+
+      - name: Summary
+        run: |
+          echo "### Deploy concluído :rocket:" >> $GITHUB_STEP_SUMMARY
+          echo "| Serviço | Imagem |" >> $GITHUB_STEP_SUMMARY
+          echo "|---------|--------|" >> $GITHUB_STEP_SUMMARY
+          echo "| worker  | \`${{ needs.build.outputs.worker_image }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| render  | \`${{ needs.build.outputs.render_image }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| web     | \`${{ needs.build.outputs.web_image }}\` |" >> $GITHUB_STEP_SUMMARY

@@ -1,0 +1,23 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+.env.local
+.env*.local
+out/
+remotion/out/
+.DS_Store
+*.log
+.turbo/
+coverage/
+# Terraform
+infra/.terraform/
+infra/*.tfstate
+infra/*.tfstate.backup
+infra/.terraform.lock.hcl
+infra/backend.tf
+infra/terraform.tfvars
+# Next.js
+apps/web/.next/
+# render tmp
+/tmp/bfs-render-*
